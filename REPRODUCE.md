@@ -112,6 +112,14 @@ In the printed directory, the following files contain the results.
 
 To retime a completed full run, change to its printed directory and run `python evaluate.py` followed by `python analyze.py`. These commands verify the independent lock and replace that run's evaluation outputs. The short runs intentionally omit the other 41 or 42 fits and cannot be passed to the full evaluator.
 
+## Independent reproduction check
+
+On 1 January 2027, the default command passed on a fresh clone of the public repository. A separate run of `python reproduce.py --compare` used the CPU build of PyTorch 2.16.0. Both fits matched their frozen hashes. On 10,000 test images, `shrink_160_int` made 88 mistakes and `cnn` made 97. The two implementations agreed with their portable counterparts. The standalone integer classifier also passed the sanitizer check.
+
+The complete check started without fitted weights or previous experiment exports. Independent training stages ran in parallel on the original Ryzen 9 6900HX host. Export, validation, selection, freezing, evaluation and analysis followed in order. The `--all` command runs those training stages sequentially. The full check exercised the stages individually, while the two shorter commands were tested end to end.
+
+All 43 packed models matched the SHA-256 values in the original study. The selection rule chose `shrink_160_int` again. The test confusion matrices, paired comparisons, image perturbation results and USPS scores matched. Native medians changed from 0.521 to 0.541 µs for `shrink_160_int` and from 9.127 to 9.778 µs for `cnn`. The main report retains the original measurements. This checks reproducibility on one host. It does not establish bitwise reproducibility across different CPUs.
+
 ## Timing and accounting conventions
 
 * One AMD Ryzen 9 6900HX core, logical CPU 6, no simultaneous training during final evaluation. Dynamic clocks and OS scheduling remain enabled. GCC 16.2.1 with `-std=c++17 -O3 -ffast-math -march=native -mprefer-vector-width=256 -mno-red-zone -fno-strict-aliasing -fPIC` for every optimized kernel. The scalar reference uses `-O2 -ffp-contract=off -fno-tree-vectorize -DPORTABLE` with the same ABI flags and no native architecture requirement. See [native.py](native.py).
@@ -121,4 +129,4 @@ To retime a completed full run, change to its printed directory and run `python 
 * Code size is the sum of object .text sections for a single specialized predictor. Read-only compiler-generated constants appear separately. Stack is GCC -fstack-usage for the inlined kernel, including spills. It is a static peak estimate, excluding the caller, input, packed weights and timer. Each optimized artifact has one reported frame. There is no dynamic inference allocation. This excludes executable loaders, linking overhead and training RAM.
 * [budget.py](budget.py) counts the scalar mathematical graph. [export.py](export.py) packs and verifies training scores. [verify.py](verify.py) exercises the selected implementation independently. [analyze.py](analyze.py) checks all official confusion matrices and produces the flat tables, including portable discrepancies, training times and complete paired statistics. The initial validation timings in initial.json and comparison.json predate the final locked build. Only validation.json supplied the final selection timings.
 
-A second run from a clean scratch copy with no training checkpoints reproduced all 43 clean error counts, confusion matrices, shifted results, USPS results, portable comparisons and paired primary statistics. The selected model's repeated median was again 521 ns. This repeat and the post-freeze audit are outside the discovery subtotal.
+The original discovery subtotal excludes the post-freeze audit, a second timing pass on the original exports and the independent refit documented above.
