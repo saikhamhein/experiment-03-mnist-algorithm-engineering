@@ -1,0 +1,12 @@
+runs/
+*.so
+*.su
+models/
+results/
+
+# Standalone page contains both packed models.
+demo/index.html
+.venv/
+__pycache__/
+*.py[cod]
+prior/

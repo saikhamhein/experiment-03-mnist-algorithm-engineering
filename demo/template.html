@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:">
+<title>Draw a digit</title>
+<style>
+  :root {
+    --ink: #202321;
+    --muted: #616763;
+    --line: #dcded8;
+    --orange: #d4491b;
+    --blue: #315ec8;
+    font: 16px/1.5 "Adwaita Sans", Inter, system-ui, sans-serif;
+    color: var(--ink);
+    background: #fafaf7;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+  * { box-sizing: border-box }
+  body, h1, h2, p, dl, dd { margin: 0 }
+  ::selection { background: #ffd4bb }
+  [hidden] { display: none !important }
+  svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+  .tools, button, .preview, h2, .note { display: flex; align-items: center; gap: 9px }
+  main { width: min(100% - 80px, 984px); margin-inline: auto; padding: clamp(28px, 6vh, 70px) 0 42px }
+  h1 { font-size: clamp(36px, 4vw, 48px); font-weight: 650; letter-spacing: -.04em; line-height: 1.15 }
+  .intro { color: var(--muted); margin: 10px 0 32px; font-size: 17px }
+  .workspace { display: grid; grid-template-columns: 43% minmax(0, 1fr); gap: 6.5% }
+  .pad { position: relative; border-radius: 16px; overflow: hidden; background: #1d211f; color: #d6dcd6 }
+  canvas {
+    display: block; width: 100%; height: auto; cursor: crosshair; touch-action: none; user-select: none;
+    background: radial-gradient(circle, #ffffff23 1px, transparent 1.1px) center / 5% 5%;
+  }
+  #hint {
+    position: absolute; bottom: 6%; width: 100%; pointer-events: none;
+    text-align: center; font-size: 14px; user-select: none;
+  }
+  .tools { margin-top: 16px }
+  .preview { margin-right: auto; color: var(--muted); font-size: 13px }
+  #input { width: 40px; height: 40px; border-radius: 6px; background: #1d211f; image-rendering: pixelated }
+  button {
+    color: var(--ink); background: white; border: 1px solid #cfd2cc; cursor: pointer;
+    border-radius: 9px; padding: 9px 15px; font: inherit; font-size: 14px; font-weight: 550;
+  }
+  button:hover:enabled { border-color: #959b92; background: #f3f4f0 }
+  button:active:enabled { background: #e5e7e1 }
+  button:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px }
+  button:disabled { cursor: default; color: #777c76; background: transparent }
+  .results { display: flex; flex-direction: column; justify-content: space-between }
+  .model { --accent: var(--orange); flex: 1; display: grid; align-content: center; gap: 20px; padding-block: 22px; border-bottom: 1px solid var(--line) }
+  #cnn { --accent: var(--blue) }
+  h2 { font-size: 21px; font-weight: 630; letter-spacing: -.025em; gap: 12px }
+  h2 svg { width: 24px; height: 24px; color: var(--accent) }
+  dl { display: grid; grid-template-columns: .8fr 1fr 1fr; gap: 7% }
+  dt { color: var(--muted); font-size: 14px }
+  dd { margin-top: 6px; font-weight: 590; font-size: clamp(22px, 2.35vw, 29px); letter-spacing: -.035em; line-height: 1.2; white-space: nowrap }
+  .digit { font-size: 62px; font-weight: 640; line-height: 1; margin-left: -2px; color: var(--accent) }
+  .bar { height: 6px; margin-top: 14px; background: #e6e7e1; border-radius: 4px; overflow: hidden }
+  .bar::before { content: ""; display: block; height: 100%; background: var(--accent); width: var(--ratio, 0%); border-radius: inherit }
+  .note { min-height: 58px; font-size: 13px; line-height: 1.6; color: var(--muted); margin-top: 12px; gap: 12px }
+  .note svg { flex: none }
+  .equation { border-top: 1px solid var(--line); margin-top: 36px; padding-top: 24px }
+  .equation h2 { font-size: 19px }
+  .equation p { max-width: 78ch; font-size: 15px; color: var(--muted); margin-top: 10px }
+  .equation math { margin: 16px 0 4px; font-size: clamp(14px, 4.6vw, 23px) }
+  .equation a { color: var(--blue); text-underline-offset: 3px }
+  #error { color: #a0300c; margin-bottom: 20px }
+  @media (min-width: 761px) and (max-height: 780px) {
+    main { padding: 32px 0 24px }
+    .intro { margin-bottom: 24px }
+  }
+  @media (min-width: 761px) and (max-width: 950px) {
+    main { width: calc(100% - 48px) }
+    .workspace { gap: 4% }
+    .model { gap: 12px; padding-block: 16px }
+    dl { gap: 4% }
+    .digit { font-size: 53px }
+    .tools { gap: 6px }
+    button { padding-inline: 10px }
+    .preview { gap: 5px }
+  }
+  @media (max-width: 760px) {
+    main { width: min(100% - 36px, 460px); padding: 20px 0 }
+    h1 { font-size: 32px }
+    .intro { margin: 6px 0 16px; font-size: 15px }
+    .workspace { display: block }
+    .pad { width: min(100%, max(240px, 40svh)); margin-inline: auto }
+    .tools { margin: 10px auto 4px; gap: 6px }
+    button { padding: 8px 12px }
+    .preview { font-size: 12px; gap: 6px }
+    .model { gap: 9px; padding: 15px 0 }
+    h2 { font-size: 17px; gap: 8px }
+    h2 svg { width: 20px; height: 20px }
+    dt { font-size: 12px }
+    dd { font-size: 21px; margin-top: 3px }
+    .digit { font-size: 42px }
+    dl { gap: 4% }
+    .bar { height: 4px; margin-top: 8px }
+    .note { font-size: 12px; min-height: 0 }
+  }
+  @media (max-width: 760px) and (max-height: 760px) {
+    main { padding-top: 12px }
+    h1 { font-size: 26px }
+    .intro { margin: 4px 0 12px; font-size: 13px }
+    .model { gap: 5px; padding-block: 10px }
+    .pad { width: min(100%, max(220px, 38svh)) }
+  }
+  @media (max-width: 360px) {
+    .preview span { display: none }
+    button { gap: 5px }
+    dd { font-size: 18px }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Draw a digit</h1>
+  <p class="intro">Draw 0–9. Both models run after each stroke.</p>
+  <noscript>Enable JavaScript to run the models in your browser.</noscript>
+  <p id="error" role="alert" hidden></p>
+  <div class="workspace">
+    <section aria-label="Drawing pad">
+      <div class="pad">
+        <canvas id="pad" width="560" height="560" aria-label="Draw one digit with a mouse, finger or pen"></canvas>
+        <p id="hint">Draw to replace the example</p>
+      </div>
+      <div class="tools">
+        <div class="preview"><img alt="Normalized model input" id="input"><span>28 × 28 input</span></div>
+        <button type="button" id="undo" disabled>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3" transform="translate(0 -2)"/></svg>
+          Undo
+        </button>
+        <button type="button" id="clear">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 20 3 16a2 2 0 0 1 0-3L13 3a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-9 9H7zm0-11 9 8m-5 3h11"/></svg>
+          Clear
+        </button>
+      </div>
+    </section>
+    <div class="results" aria-live="polite" aria-atomic="true">
+      <section id="shrink_160_int" class="model">
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24" style="stroke:none;fill:currentColor"><path d="M1 1h6v6H1zM9 1h6v6H9zM1 9h6v6H1zM17 9h6v6h-6zM9 17h6v6H9zM17 17h6v6h-6z"/></svg>shrink_160_int</h2>
+        <dl>
+          <div><dt>Prediction</dt><dd class="digit">–</dd></div>
+          <div><dt>Inference time</dt><dd class="time">–</dd><div class="bar" aria-hidden="true"></div></div>
+          <div><dt>Packed size</dt><dd class="size">–</dd><div class="bar" aria-hidden="true"></div></div>
+        </dl>
+      </section>
+      <section id="cnn" class="model">
+        <h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Conventional CNN</h2>
+        <dl>
+          <div><dt>Prediction</dt><dd class="digit">–</dd></div>
+          <div><dt>Inference time</dt><dd class="time">–</dd><div class="bar" aria-hidden="true"></div></div>
+          <div><dt>Packed size</dt><dd class="size">–</dd><div class="bar" aria-hidden="true"></div></div>
+        </dl>
+      </section>
+      <div class="note">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8.5"/><path d="M10 2h4m-2 0v2.5m0 8.5 3-4m3-3 2-2"/></svg>
+        <p>Time per prediction on this device, averaged over repeated runs. Drawing and resizing are excluded.</p>
+      </div>
+    </div>
+  </div>
+  <section class="equation">
+    <h2>How shrink_160_int works</h2>
+    <p>A 6 × 4 grid measures edges in eight directions per cell, giving 192 values <i>q</i>ᵢ. Training selects a set <i>P</i> of 160 pairs. Multiplying the two values in each pair captures which edges appear together.</p>
+    <math aria-label="Each digit’s score equals a bias plus a weighted sum of edge strengths plus a weighted sum of selected edge pairs.">
+      <mi>s</mi><mo>=</mo><mi>b</mi><mo>+</mo>
+      <msub><mo>∑</mo><mi>i</mi></msub>
+      <msub><mi>w</mi><mi>i</mi></msub><msub><mi>q</mi><mi>i</mi></msub><mo>+</mo>
+      <msub><mo>∑</mo><mrow><mo>(</mo><mi>i</mi><mo>,</mo><mi>j</mi><mo>)</mo><mo>∈</mo><mi>P</mi></mrow></msub>
+      <msub><mi>v</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub>
+      <msub><mi>q</mi><mi>i</mi></msub><msub><mi>q</mi><mi>j</mi></msub>
+    </math>
+    <p>The bias <i>b</i> and weights <i>w</i> and <i>v</i> come from training. The digit with the highest score <i>s</i> wins.</p>
+    <p><a href="https://github.com/saikhamhein/experiment-03-mnist-algorithm-engineering">Source and reproduction instructions</a></p>
+  </section>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const pad = byId('pad');
+const ink = pad.getContext('2d', {willReadFrequently: true});
+ink.strokeStyle = '#fff';
+ink.lineWidth = 42;
+ink.lineCap = ink.lineJoin = 'round';
+const strokes = [];
+let pointer = null;
+let sample = true;
+let wasm;
+
+function paint() {
+  ink.clearRect(0, 0, pad.width, pad.height);
+  for (const stroke of strokes) ink.stroke(stroke);
+  byId('hint').hidden = !sample && strokes.length > 0;
+  byId('hint').textContent = sample ? 'Draw to replace the example' : 'Draw here';
+  byId('undo').disabled = sample || !strokes.length;
+  byId('clear').disabled = !strokes.length;
+}
+
+// Crop only painted pixels. The dot grid is CSS and never enters the model input.
+function normalize() {
+  const n = pad.width;
+  const rgba = ink.getImageData(0, 0, n, n).data;
+  let left = n, top = n, right = -1, bottom = -1, mass = 0, mx = 0, my = 0;
+  for (let y = 0; y < n; ++y) {
+    for (let x = 0; x < n; ++x) {
+      const alpha = rgba[4 * (y * n + x) + 3];
+      if (!alpha) continue;
+      left = Math.min(left, x);
+      top = Math.min(top, y);
+      right = Math.max(right, x);
+      bottom = Math.max(bottom, y);
+      mass += alpha;
+      mx += (x + 0.5) * alpha;
+      my += (y + 0.5) * alpha;
+    }
+  }
+
+  // Fit a 20-pixel box and center the ink's mass without clipping the ends.
+  const small = document.createElement('canvas');
+  small.width = small.height = 28;
+  const context = small.getContext('2d');
+  context.fillRect(0, 0, 28, 28);
+  if (mass) {
+    const w = right - left + 1, h = bottom - top + 1;
+    const scale = 20 / Math.max(w, h);
+    const dx = Math.max(0, Math.min(28 - w * scale, 14 - (mx / mass - left) * scale));
+    const dy = Math.max(0, Math.min(28 - h * scale, 14 - (my / mass - top) * scale));
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(pad, left, top, w, h, dx, dy, w * scale, h * scale);
+  }
+  byId('input').src = small.toDataURL();
+  const pixels = context.getImageData(0, 0, 28, 28).data;
+  return Uint8Array.from({length: 784}, (_, i) => pixels[4 * i]);
+}
+
+// Time groups of identical batch-one calls so a single call can be shorter
+// than the browser clock resolution. Keep calibration out of the measurement.
+function benchmark(predict) {
+  const digit = predict();
+  function elapsed(count) {
+    const start = performance.now();
+    for (let i = 0; i < count; ++i) predict();
+    return performance.now() - start;
+  }
+  let count = 16;
+  while (elapsed(count) < 2 && count < 8192) count *= 2;
+  const us = 1000 * elapsed(count * 5) / (count * 5);
+  return {digit, us};
+}
+
+const models = ['shrink_160_int', 'cnn'].map(byId);
+function bars(metric, values) {
+  const max = Math.max(...values);
+  models.forEach((row, i) => {
+    const bar = row.querySelector(metric + ' + .bar');
+    bar.style.setProperty('--ratio', (max ? 100 * values[i] / max : 0) + '%');
+  });
+}
+
+function update() {
+  paint();
+  const pixels = normalize();
+  new Uint8Array(wasm.memory.buffer, wasm.image.value, 784).set(pixels);
+  const hasInk = pixels.some(Boolean);
+  const results = models.map(row => hasInk ? benchmark(wasm[row.id]) : null);
+  models.forEach((row, i) => {
+    const result = results[i];
+    row.querySelector('.digit').textContent = result ? result.digit : '–';
+    row.querySelector('.time').textContent = result?.us ? result.us.toFixed(2) + ' µs' : '–';
+  });
+  bars('.time', results.map(r => r?.us || 0));
+}
+
+function point(event) {
+  const box = pad.getBoundingClientRect();
+  return [(event.clientX - box.left) * pad.width / box.width,
+          (event.clientY - box.top) * pad.height / box.height];
+}
+
+pad.onpointerdown = event => {
+  if (!wasm || pointer !== null || event.button !== 0) return;
+  pad.setPointerCapture(event.pointerId);
+  pointer = event.pointerId;
+  if (sample) strokes.length = 0;
+  sample = false;
+  const path = new Path2D();
+  const [x, y] = point(event);
+  path.moveTo(x, y);
+  // A round cap on a nonzero segment makes a single tap visible.
+  path.lineTo(x + 0.1, y);
+  strokes.push(path);
+  paint();
+};
+pad.onpointermove = event => {
+  if (pointer !== event.pointerId) return;
+  strokes.at(-1).lineTo(...point(event));
+  paint();
+};
+pad.onlostpointercapture = event => {
+  if (pointer !== event.pointerId) return;
+  pointer = null;
+  update();
+};
+byId('clear').onclick = () => {
+  pointer = null;
+  sample = false;
+  strokes.length = 0;
+  update();
+};
+byId('undo').onclick = () => {
+  pointer = null;
+  strokes.pop();
+  update();
+};
+
+async function start() {
+  byId('clear').disabled = true;
+  const sizes = [@shrink_160_int_size@, @cnn_size@];
+  models.forEach((m, i) => m.querySelector('.size').textContent = sizes[i].toLocaleString('en-US') + ' B');
+  bars('.size', sizes);
+  const bytes = Uint8Array.from(atob('@wasm@'), c => c.charCodeAt(0));
+  const {instance} = await WebAssembly.instantiate(bytes);
+  wasm = instance.exports;
+  strokes.push(new Path2D('M 141 147 C 215 136 343 124 408 137 C 358 197 264 340 238 429'));
+  update();
+}
+start().catch(error => {
+  byId('error').textContent = 'Could not start the models. Open the complete HTML file in a browser with WebAssembly SIMD support.';
+  byId('error').hidden = false;
+  console.error(error);
+});
+</script>
+</body>
+</html>
